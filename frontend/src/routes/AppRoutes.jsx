@@ -1,26 +1,30 @@
+
 import { Routes, Route, Navigate } from "react-router-dom";
+
 import Login from "../pages/auth/Login";
 import Register from "../pages/auth/Register";
+
 import ProtectedRoute from "./ProtectedRoute";
+
 import UserDashboard from "../pages/user/UserDashboard";
 import AdminDashboard from "../pages/admin/AdminDashboard";
-import DriverDashboard from "../pages/driver/DriverDashboard"; // 🔥 ADD THIS
+import DriverDashboard from "../pages/driver/DriverDashboard";
 
 const AppRoutes = () => {
     return (
         <Routes>
-            {/* Default Route */}
-            <Route path="/" element={<Navigate to="/login" />} />
 
-            {/* Public Routes */}
+            {/* DEFAULT ROUTE */}
+            <Route
+                path="/"
+                element={<Navigate to="/login" replace />}
+            />
+
+            {/* PUBLIC ROUTES */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
-            {/* ========================= */}
-            {/* 🔒 PROTECTED ROUTES */}
-            {/* ========================= */}
-
-            {/* ADMIN */}
+            {/* ADMIN DASHBOARD */}
             <Route
                 path="/admin"
                 element={
@@ -30,17 +34,27 @@ const AppRoutes = () => {
                 }
             />
 
-            {/* DRIVER ✅ FIXED */}
+            {/* OLD SECRET ADMIN ROUTE */}
             <Route
-                path="/driver"
+                path="/emergency-control-access"
                 element={
-                    <ProtectedRoute allowedRoles={["DRIVER"]}>
-                        <DriverDashboard />   {/* 🔥 REAL COMPONENT */}
+                    <ProtectedRoute allowedRoles={["ADMIN"]}>
+                        <AdminDashboard />
                     </ProtectedRoute>
                 }
             />
 
-            {/* USER */}
+            {/* DRIVER DASHBOARD */}
+            <Route
+                path="/driver"
+                element={
+                    <ProtectedRoute allowedRoles={["DRIVER"]}>
+                        <DriverDashboard />
+                    </ProtectedRoute>
+                }
+            />
+
+            {/* USER DASHBOARD */}
             <Route
                 path="/user"
                 element={
@@ -49,6 +63,7 @@ const AppRoutes = () => {
                     </ProtectedRoute>
                 }
             />
+
         </Routes>
     );
 };

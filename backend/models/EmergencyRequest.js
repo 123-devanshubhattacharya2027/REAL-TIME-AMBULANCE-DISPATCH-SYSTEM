@@ -1,299 +1,795 @@
+
 import mongoose from "mongoose";
 
-// ==========================================
-// 🚨 EMERGENCY TYPES
-// ==========================================
-const EMERGENCY_TYPES = [
-
-  // 🩺 MEDICAL
-  "Heart Attack",
-  "Stroke",
-  "Seizure",
-  "Unconscious",
-  "Chest Pain",
-  "Breathing Problem",
-  "Asthma Attack",
-  "Kidney Failure",
-  "High Fever",
-  "COVID Emergency",
-  "Cardiac Arrest",
-  "Low Oxygen",
-  "Blood Vomiting",
-  "Severe Allergic Reaction",
-  "Diabetic Emergency",
-  "Paralysis",
-  "Panic Attack",
-  "Severe Dehydration",
-  "Food Poisoning",
-  "Septic Shock",
-  "Organ Failure",
-  "Respiratory Failure",
-
-  // 🩹 TRAUMA
-  "Fracture",
-  "Head Injury",
-  "Burns",
-  "Internal Bleeding",
-  "Electric Shock",
-  "Fire Injury",
-  "Severe Head Trauma",
-  "Deep Cut Injury",
-  "Spinal Injury",
-  "Bone Dislocation",
-  "Crush Injury",
-  "Knife Injury",
-  "Gunshot Injury",
-
-  // 🚗 ACCIDENTS
-  "Road Accident",
-  "Bike Crash",
-  "Car Crash",
-  "Truck Collision",
-  "Bus Accident",
-  "Train Accident",
-  "Industrial Accident",
-  "Factory Accident",
-  "Construction Accident",
-  "Building Collapse",
-  "Highway Crash",
-  "Hit and Run",
-  "Explosion Injury",
-  "Fuel Leak Accident",
-  "Fall",
-
-  // 🔥 FIRE & DISASTER
-  "House Fire",
-  "Gas Explosion",
-  "Chemical Burn",
-  "Wildfire Injury",
-  "Smoke Inhalation",
-  "Flood Rescue",
-  "Earthquake Injury",
-  "Storm Injury",
-  "Lightning Strike",
-  "Toxic Gas Exposure",
-  "Radiation Exposure",
-
-  // ☠️ CRITICAL
-  "Not Breathing",
-  "Massive Bleeding",
-  "Brain Hemorrhage",
-  "Coma",
-  "Near Death Condition",
-  "Multiple Organ Failure",
-  "Critical Infection",
-  "Life Support Needed",
-  "Drowning",
-  "Poisoning",
-  "Snake Bite",
-
-  // 👶 WOMEN & CHILD
-  "Pregnancy Emergency",
-  "Labor Pain",
-  "Pregnancy Bleeding",
-  "Premature Labor",
-  "Child Birth Emergency",
-  "Infant Breathing Problem",
-  "Newborn Emergency",
-  "Child Injury",
-  "Child Unconscious",
-
-  // 🧠 MENTAL HEALTH
-  "Suicide Attempt",
-  "Self Harm",
-  "Drug Overdose",
-  "Alcohol Poisoning",
-  "Mental Breakdown",
-  "Psychiatric Emergency",
-  "Violent Behavior",
-  "Hallucination",
-  "Extreme Anxiety",
-
-  // 🐍 ANIMAL / ENVIRONMENTAL
-  "Dog Bite",
-  "Monkey Bite",
-  "Animal Attack",
-  "Scorpion Sting",
-  "Insect Allergy",
-  "Heat Stroke",
-  "Hypothermia",
-  "Water Contamination",
-
-  // 🚨 SPECIAL
-  "SOS Emergency",
-  "OTHER",
-];
+import {
+  REQUEST_STATUS,
+  SEVERITY_LEVEL,
+  AMBULANCE_TYPE,
+} from "../constants/enums.js";
 
 // ==========================================
-// 🚨 REQUEST STATUS
+// REUSABLE GEOJSON LOCATION SCHEMA
+// Coordinates: [longitude, latitude]
 // ==========================================
-const REQUEST_STATUS = [
-  "PENDING",
-  "DISPATCHED",
-  "ARRIVED",
-  "IN_TRANSIT",
-  "COMPLETED",
-  "CANCELLED",
-];
 
-// ==========================================
-// 🚑 EMERGENCY REQUEST SCHEMA
-// ==========================================
-const emergencyRequestSchema =
-  new mongoose.Schema(
+const geoLocationSchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ["Point"],
+      default: "Point",
+      required: true,
+    },
 
-    {
-      // 👤 USER
-      user: {
-        type:
-          mongoose.Schema.Types.ObjectId,
-
-        ref: "User",
-
-        required: true,
-      },
-
-      // 🚨 EMERGENCY TYPE
-      emergencyType: {
-
-        type: String,
-
-        required: true,
-
-        enum: EMERGENCY_TYPES,
-
-        trim: true,
-      },
-
-      // 📝 DESCRIPTION
-      description: {
-
-        type: String,
-
-        trim: true,
-
-        default:
-          "Emergency assistance required",
-      },
-
-      // 📍 GEO LOCATION
-      location: {
-
-        type: {
-
-          type: String,
-
-          enum: ["Point"],
-
-          required: true,
+    coordinates: {
+      type: [Number],
+      required: true,
+      validate: {
+        validator: function (coords) {
+          return (
+            Array.isArray(coords) &&
+            coords.length === 2 &&
+            Number.isFinite(coords[0]) &&
+            Number.isFinite(coords[1]) &&
+            coords[0] >= -180 &&
+            coords[0] <= 180 &&
+            coords[1] >= -90 &&
+            coords[1] <= 90
+          );
         },
-
-        coordinates: {
-
-          type: [Number],
-
-          required: true,
-        },
+        message: "Coordinates must be valid [longitude, latitude]",
       },
+    },
+  },
+  { _id: false }
+);
 
-      // 🚦 STATUS
-      status: {
+// ==========================================
+// DRIVER OFFER HISTORY
+// ==========================================
 
-        type: String,
+const driverOfferSchema = new mongoose.Schema(
+  {
+    driverId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Driver",
+      required: true,
+    },
 
-        enum: REQUEST_STATUS,
+    offeredAt: {
+      type: Date,
+      default: Date.now,
+    },
 
-        default: "PENDING",
-      },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
 
-      // 🚑 DRIVER
-      assignedDriver: {
+    respondedAt: {
+      type: Date,
+      default: null,
+    },
 
-        type:
-          mongoose.Schema.Types.ObjectId,
+    response: {
+      type: String,
+      enum: ["PENDING", "ACCEPTED", "REJECTED", "EXPIRED"],
+      default: "PENDING",
+    },
 
-        ref: "Driver",
+    rejectionReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 300,
+    },
+  },
+  { _id: true }
+);
 
-        default: null,
-      },
+// ==========================================
+// REQUEST STATUS HISTORY
+// ==========================================
 
-      // 🧠 AI SEVERITY
-      severity: {
+const statusHistorySchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      required: true,
+    },
 
-        type: String,
+    changedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
 
-        enum: [
-          "LOW",
-          "MEDIUM",
-          "HIGH",
-          "CRITICAL",
-        ],
+    changedByRole: {
+      type: String,
+      enum: ["USER", "DRIVER", "ADMIN", "SYSTEM"],
+      default: "SYSTEM",
+    },
 
-        default: "MEDIUM",
-      },
+    note: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
 
-      // 🔥 AI PRIORITY
-      priority: {
+    changedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false }
+);
 
-        type: Number,
+// ==========================================
+// AI DISPATCH RECOMMENDATION SCHEMA
+// ==========================================
 
-        default: 5,
-      },
+const aiRecommendationSchema = new mongoose.Schema(
+  {
+    recommendedDriverId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Driver",
+      default: null,
+    },
 
-      // 🧠 AI SUMMARY
-      aiSummary: {
+    recommendedAmbulanceType: {
+      type: String,
+      enum: Object.values(AMBULANCE_TYPE),
+      default: AMBULANCE_TYPE.BLS,
+    },
 
-        type: String,
+    estimatedDistanceKm: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
 
-        default: "",
-      },
+    estimatedArrivalMinutes: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
 
-      // ⏱️ ETA
-      eta: {
+    recommendationReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
 
-        type: Number,
+    generatedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  { _id: false }
+);
 
-        default: null,
-      },
+// ==========================================
+// SMART HOSPITAL RECOMMENDATION SCHEMA
+// Stores suggestions separately from the
+// hospital actually selected.
+// ==========================================
 
-      // 📜 HISTORY TRACKING
-      history: [
+const hospitalRecommendationSchema = new mongoose.Schema(
+  {
+    hospitalId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Hospital",
+      required: true,
+    },
 
-        {
-          status: String,
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
 
-          changedAt: {
-            type: Date,
+    address: {
+      type: String,
+      default: "",
+      trim: true,
+    },
 
-            default: Date.now,
-          },
+    city: {
+      type: String,
+      default: "",
+      trim: true,
+    },
 
-          changedBy: {
-            type:
-              mongoose.Schema.Types.ObjectId,
+    state: {
+      type: String,
+      default: "",
+      trim: true,
+    },
 
-            ref: "User",
-          },
-        },
+    contactNumber: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    location: {
+      type: geoLocationSchema,
+      default: null,
+    },
+
+    distanceKm: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+
+    ambulanceType: {
+      type: String,
+      enum: Object.values(AMBULANCE_TYPE),
+      default: AMBULANCE_TYPE.BLS,
+    },
+
+    capabilities: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
+    },
+
+    specialties: {
+      type: [String],
+      default: [],
+    },
+
+    facilities: {
+      type: [String],
+      default: [],
+    },
+
+    averageRating: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    totalRatings: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    recommendationReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    recommendedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false }
+);
+
+// ==========================================
+// MAIN EMERGENCY REQUEST SCHEMA
+// ==========================================
+
+const emergencyRequestSchema = new mongoose.Schema(
+  {
+    // --------------------------------------
+    // USER INFORMATION
+    // --------------------------------------
+
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: [
+        true,
+        "User is required to create an emergency request",
+      ],
+      index: true,
+    },
+
+    // --------------------------------------
+    // DRIVER ASSIGNMENT
+    // --------------------------------------
+
+    assignedDriverId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Driver",
+      default: null,
+      index: true,
+    },
+
+    assignmentType: {
+      type: String,
+      enum: ["AUTOMATIC", "MANUAL", "AI_RECOMMENDED"],
+      default: "AUTOMATIC",
+    },
+
+    dispatchAttempts: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    maxDispatchAttempts: {
+      type: Number,
+      default: 5,
+      min: 1,
+    },
+
+    driverOffers: {
+      type: [driverOfferSchema],
+      default: [],
+    },
+
+    currentOfferExpiresAt: {
+      type: Date,
+      default: null,
+    },
+
+    // --------------------------------------
+    // PENDING DISPATCH RETRY
+    // --------------------------------------
+
+    nextDispatchAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+
+    // --------------------------------------
+    // EMERGENCY INFORMATION
+    // --------------------------------------
+
+    emergencyType: {
+      type: String,
+      required: [
+        true,
+        "Emergency type is required",
+      ],
+      trim: true,
+      index: true,
+    },
+
+    descriptionText: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 1000,
+    },
+
+    status: {
+      type: String,
+      enum: Object.values(REQUEST_STATUS),
+      default: REQUEST_STATUS.PENDING,
+      index: true,
+    },
+
+    // --------------------------------------
+    // PICKUP LOCATION
+    // --------------------------------------
+
+    location: {
+      type: geoLocationSchema,
+      required: [
+        true,
+        "Pickup location is required for dispatch",
       ],
     },
 
-    {
-      timestamps: true,
-    }
-  );
+    address: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    // --------------------------------------
+    // DESTINATION LOCATION
+    // --------------------------------------
+
+    destinationLocation: {
+      type: geoLocationSchema,
+      default: null,
+    },
+
+    destinationAddress: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    // --------------------------------------
+    // AMBULANCE REQUIREMENTS
+    // --------------------------------------
+
+    requestedAmbulanceType: {
+      type: String,
+      enum: Object.values(AMBULANCE_TYPE),
+      default: AMBULANCE_TYPE.BLS,
+    },
+
+    // --------------------------------------
+    // AI EMERGENCY CLASSIFICATION
+    // AI is advisory, not a medical diagnosis.
+    // --------------------------------------
+
+    ai: {
+      emergencyCategory: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+
+      severity: {
+        type: String,
+        enum: Object.values(SEVERITY_LEVEL),
+        default: SEVERITY_LEVEL.LOW,
+        index: true,
+      },
+
+      priorityScore: {
+        type: Number,
+        default: 0,
+        min: 0,
+        max: 100,
+        index: true,
+      },
+
+      ambulanceTypeRecommended: {
+        type: String,
+        enum: Object.values(AMBULANCE_TYPE),
+        default: AMBULANCE_TYPE.BLS,
+      },
+
+      aiSummary: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 300,
+      },
+
+      // Stores sanitized AI output and its explanation.
+      aiRaw: {
+        type: mongoose.Schema.Types.Mixed,
+        default: null,
+      },
+
+      confidenceScore: {
+        type: Number,
+        default: null,
+        min: 0,
+        max: 100,
+      },
+
+      humanReviewed: {
+        type: Boolean,
+        default: false,
+      },
+
+      reviewedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+      },
+    },
+
+    // --------------------------------------
+    // AI DISPATCH RECOMMENDATIONS
+    // --------------------------------------
+
+    aiRecommendation: {
+      type: aiRecommendationSchema,
+      default: () => ({}),
+    },
+
+    // --------------------------------------
+    // FRAUD DETECTION
+    // --------------------------------------
+
+    fraud: {
+      fraudScore: {
+        type: Number,
+        default: 0,
+        min: 0,
+        max: 100,
+        index: true,
+      },
+
+      flagged: {
+        type: Boolean,
+        default: false,
+        index: true,
+      },
+
+      fraudReason: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+    },
+
+    // --------------------------------------
+    // ROUTE AND ETA
+    // --------------------------------------
+
+    route: {
+      distanceKm: {
+        type: Number,
+        default: null,
+        min: 0,
+      },
+
+      estimatedDurationMinutes: {
+        type: Number,
+        default: null,
+        min: 0,
+      },
+
+      actualDurationMinutes: {
+        type: Number,
+        default: null,
+        min: 0,
+      },
+
+      routePolyline: {
+        type: String,
+        default: "",
+      },
+
+      lastCalculatedAt: {
+        type: Date,
+        default: null,
+      },
+    },
+
+    // --------------------------------------
+    // SELECTED HOSPITAL INFORMATION
+    // These fields represent the hospital
+    // actually selected for this request.
+    // --------------------------------------
+
+    hospitalId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Hospital",
+      default: null,
+    },
+
+    hospitalName: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    hospitalAddress: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    // Timestamp when the patient selects a hospital.
+    hospitalSelectedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // --------------------------------------
+    // SMART HOSPITAL RECOMMENDATIONS
+    // Suggestions are not automatic selections.
+    // --------------------------------------
+
+    hospitalRecommendations: {
+      type: [hospitalRecommendationSchema],
+      default: [],
+    },
+
+    hospitalRecommendationsGeneratedAt: {
+      type: Date,
+      default: null,
+    },
+
+    hospitalRecommendationsStatus: {
+      type: String,
+      enum: ["PENDING", "COMPLETED", "FAILED"],
+      default: "PENDING",
+    },
+
+    // --------------------------------------
+    // VOICE ASSISTANT INFORMATION
+    // --------------------------------------
+
+    voiceAssistant: {
+      used: {
+        type: Boolean,
+        default: false,
+      },
+
+      language: {
+        type: String,
+        default: "",
+      },
+
+      transcript: {
+        type: String,
+        default: "",
+        maxlength: 3000,
+      },
+    },
+
+    // --------------------------------------
+    // DEMAND FORECASTING
+    // --------------------------------------
+
+    demandContext: {
+      zone: {
+        type: String,
+        default: "",
+      },
+
+      forecastedDemandLevel: {
+        type: String,
+        enum: ["LOW", "MEDIUM", "HIGH", "CRITICAL", ""],
+        default: "",
+      },
+    },
+
+    // --------------------------------------
+    // STATUS AUDIT HISTORY
+    // --------------------------------------
+
+    statusHistory: {
+      type: [statusHistorySchema],
+      default: [],
+    },
+
+    // --------------------------------------
+    // IMPORTANT TIMESTAMPS
+    // --------------------------------------
+
+    dispatchedAt: {
+      type: Date,
+      default: null,
+    },
+
+    acceptedAt: {
+      type: Date,
+      default: null,
+    },
+
+    enrouteAt: {
+      type: Date,
+      default: null,
+    },
+
+    arrivedAt: {
+      type: Date,
+      default: null,
+    },
+
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+
+    cancellationReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    // --------------------------------------
+    // ADMIN OVERRIDE
+    // --------------------------------------
+
+    adminOverride: {
+      enabled: {
+        type: Boolean,
+        default: false,
+      },
+
+      overriddenBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+      },
+
+      reason: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 500,
+      },
+    },
+  },
+  {
+    timestamps: true,
+
+    toJSON: {
+      virtuals: true,
+    },
+
+    toObject: {
+      virtuals: true,
+    },
+  }
+);
 
 // ==========================================
-// 🌍 GEO INDEX
+// GEO-SPATIAL INDEXES
 // ==========================================
+
 emergencyRequestSchema.index({
   location: "2dsphere",
 });
 
+emergencyRequestSchema.index({
+  destinationLocation: "2dsphere",
+});
+
 // ==========================================
-// 🚀 EXPORT MODEL
+// DISPATCH QUERY INDEXES
 // ==========================================
-export default mongoose.model(
+
+emergencyRequestSchema.index({
+  status: 1,
+  "ai.priorityScore": -1,
+  createdAt: 1,
+});
+
+emergencyRequestSchema.index({
+  assignedDriverId: 1,
+  status: 1,
+});
+
+emergencyRequestSchema.index({
+  currentOfferExpiresAt: 1,
+  status: 1,
+});
+
+// Helps the worker find pending requests
+// whose scheduled retry time has arrived.
+emergencyRequestSchema.index({
+  status: 1,
+  nextDispatchAt: 1,
+  createdAt: 1,
+});
+
+// ==========================================
+// VIRTUAL: REQUEST AGE IN MINUTES
+// ==========================================
+
+emergencyRequestSchema.virtual("requestAgeMinutes").get(
+  function () {
+    if (!this.createdAt) return 0;
+
+    return Math.max(
+      0,
+      Math.floor(
+        (Date.now() - this.createdAt.getTime()) / 60000
+      )
+    );
+  }
+);
+
+// ==========================================
+// MODEL EXPORT
+// ==========================================
+
+export const EmergencyRequest = mongoose.model(
   "EmergencyRequest",
   emergencyRequestSchema
 );
+
+export default EmergencyRequest;

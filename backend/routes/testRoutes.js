@@ -1,24 +1,46 @@
+
 import express from "express";
-import { protect } from "../middleware/authMiddleware.js";
-import { authorizeRoles } from "../middleware/roleMiddleware.js";
+
+import {
+    protect,
+    authorize,
+} from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-// 🔒 Any logged-in user
+// ==========================================
+// AUTHENTICATED USER TEST
+// ==========================================
+
+// Any logged-in user can access their profile
 router.get("/profile", protect, (req, res) => {
-    res.json({
+    return res.status(200).json({
         success: true,
-        message: "Profile accessed",
-        user: req.user
+        message: "Profile accessed successfully",
+        user: {
+            id: req.user._id,
+            name: req.user.name,
+            email: req.user.email,
+            role: req.user.role,
+        },
     });
 });
 
-// 🔒 Admin only
-router.get("/admin-only", protect, authorizeRoles("ADMIN"), (req, res) => {
-    res.json({
-        success: true,
-        message: "Welcome Admin"
-    });
-});
+// ==========================================
+// ADMIN AUTHORIZATION TEST
+// ==========================================
+
+// Only ADMIN can access this endpoint
+router.get(
+    "/admin-only",
+    protect,
+    authorize("ADMIN"),
+    (req, res) => {
+        return res.status(200).json({
+            success: true,
+            message: "Welcome Admin",
+        });
+    }
+);
 
 export default router;

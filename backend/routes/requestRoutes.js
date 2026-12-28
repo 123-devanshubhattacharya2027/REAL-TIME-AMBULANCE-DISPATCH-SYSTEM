@@ -1,8 +1,13 @@
+
 import express from "express";
 
-import { protect } from "../middleware/authMiddleware.js";
-
-import { authorizeRoles } from "../middleware/authorizeRoles.js";
+import {
+    protect,
+    authorize,
+    userOnly,
+    adminOnly,
+    driverOnly,
+} from "../middleware/authMiddleware.js";
 
 import {
     createRequest,
@@ -10,78 +15,99 @@ import {
     getAllRequests,
     updateRequestStatus,
     cancelRequest,
-    assignDriver
+    assignDriver,
+    acceptDriverOffer,
+    rejectDriverOffer,
+    selectHospital,
 } from "../controllers/requestController.js";
 
 const router = express.Router();
 
-/*
-====================================================
-🧑 USER ROUTES
-====================================================
-*/
+// ==========================================
+// USER / PATIENT / FAMILY ROUTES
+// ==========================================
 
-// ✅ Create Emergency Request
+// Create emergency booking
 router.post(
     "/",
     protect,
-    authorizeRoles("USER"),
+    userOnly,
     createRequest
 );
 
-// ✅ Get My Requests
+// Get logged-in user's emergency bookings
 router.get(
     "/my",
     protect,
-    authorizeRoles("USER"),
+    userOnly,
     getMyRequests
 );
 
-// ❌ Cancel Request
+// Select a recommended hospital
+router.patch(
+    "/:id/hospital/:hospitalId",
+    protect,
+    userOnly,
+    selectHospital
+);
+
+// Cancel booking (USER or ADMIN)
 router.patch(
     "/:id/cancel",
     protect,
-    authorizeRoles("USER"),
+    authorize("USER", "ADMIN"),
     cancelRequest
 );
 
-/*
-====================================================
-🚑 ADMIN ROUTES
-====================================================
-*/
+// ==========================================
+// ADMIN ROUTES
+// ==========================================
 
-// ✅ Get All Requests
+// Get all emergency bookings
 router.get(
     "/",
     protect,
-    authorizeRoles("ADMIN"),
+    adminOnly,
     getAllRequests
 );
 
-// 🚑 ASSIGN DRIVER
+// Manually assign an ambulance
 router.patch(
     "/:id/assign-driver",
     protect,
-    authorizeRoles("ADMIN"),
+    adminOnly,
     assignDriver
 );
 
-/*
-====================================================
-🚑 STATUS MANAGEMENT
-====================================================
-*/
+// ==========================================
+// APPROVED DRIVER OFFER ROUTES
+// ==========================================
 
-// ✅ Update Status
+// Accept an ambulance offer
+router.patch(
+    "/:id/accept",
+    protect,
+    driverOnly,
+    acceptDriverOffer
+);
+
+// Reject an ambulance offer
+router.patch(
+    "/:id/reject",
+    protect,
+    driverOnly,
+    rejectDriverOffer
+);
+
+// ==========================================
+// REQUEST STATUS MANAGEMENT
+// ADMIN OR APPROVED DRIVER
+// ==========================================
+
 router.patch(
     "/:id/status",
     protect,
-    authorizeRoles(
-        "USER",
-        "DRIVER",
-        "ADMIN"
-    ),
+    authorize("ADMIN", "DRIVER"),
     updateRequestStatus
 );
 

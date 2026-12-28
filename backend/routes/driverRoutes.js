@@ -1,6 +1,12 @@
+
 import express from "express";
-import { protect } from "../middleware/authMiddleware.js";
-import { authorizeRoles } from "../middleware/authorizeRoles.js";
+
+import {
+    protect,
+    adminOnly,
+    driverOnly,
+} from "../middleware/authMiddleware.js";
+
 import { validateLocation } from "../middleware/validateLocation.js";
 
 import {
@@ -9,93 +15,123 @@ import {
     updateDriverLocation,
     toggleAvailability,
     getAssignedRequests,
-    getDrivers
+    getMyPendingOffer,
+    getDrivers,
+
+    // Driver verification controllers
+    submitDriverDocuments,
+    getPendingDriverApplications,
+    getDriverVerificationDetails,
+    reviewDriverApplication,
 } from "../controllers/driverController.js";
 
 const router = express.Router();
 
-/*
-========================================
-🚑 ADMIN ROUTES
-========================================
-*/
+// ========================================
+// ADMIN ROUTES
+// ========================================
 
-// ✅ CREATE DRIVER
-router.post("/", protect, authorizeRoles("ADMIN"), createDriver);
+// Create driver profile.
+router.post(
+    "/",
+    protect,
+    adminOnly,
+    createDriver
+);
 
-// ✅ GET ALL DRIVERS
-router.get("/", protect, authorizeRoles("ADMIN"), getDrivers);
-
-
-/*
-========================================
-🚑 DRIVER ROUTES
-========================================
-*/
-
-// ✅ GET DRIVER PROFILE
-router.get("/me", protect, authorizeRoles("DRIVER"), getMyDriverProfile);
+// Get all driver profiles.
+router.get(
+    "/",
+    protect,
+    adminOnly,
+    getDrivers
+);
 
 // ========================================
-// 📍 STEP 3 — DRIVER LOCATION ROUTE (FINAL)
+// DRIVER VERIFICATION ROUTES
 // ========================================
-// 🔥 This is the MAIN API used for real-time tracking
+
+// Submit driver verification documents.
+// Pending drivers are allowed to submit documents.
+router.post(
+    "/me/documents",
+    protect,
+    driverOnly,
+    submitDriverDocuments
+);
+
+// Get pending driver applications.
+router.get(
+    "/verification/pending",
+    protect,
+    adminOnly,
+    getPendingDriverApplications
+);
+
+// Get individual driver verification details.
+router.get(
+    "/verification/:id",
+    protect,
+    adminOnly,
+    getDriverVerificationDetails
+);
+
+// Approve, reject or suspend driver application.
+router.patch(
+    "/verification/:id/review",
+    protect,
+    adminOnly,
+    reviewDriverApplication
+);
+
+// ========================================
+// DRIVER PROFILE ROUTES
+// ========================================
+
+// Get current driver's profile.
+// Keep protect without driverOnly if pending drivers
+// are allowed to view their verification status.
+router.get(
+    "/me",
+    protect,
+    getMyDriverProfile
+);
+
+// ========================================
+// APPROVED DRIVER OPERATIONAL ROUTES
+// ========================================
+
+// Recover pending offer after dashboard refresh/login.
+router.get(
+    "/me/offers",
+    protect,
+    driverOnly,
+    getMyPendingOffer
+);
+
+// Update driver's GPS location.
 router.patch(
     "/me/location",
     protect,
-    authorizeRoles("DRIVER"),
+    driverOnly,
     validateLocation,
     updateDriverLocation
 );
 
-// ========================================
-// 🧪 OPTIONAL DEBUG ROUTE (VERY USEFUL)
-// ========================================
-// 👉 Use this in Postman if socket not working
-router.post(
-    "/test-location",
-    protect,
-    authorizeRoles("DRIVER"),
-    async (req, res) => {
-        const io = req.app.get("io");
-
-        const { latitude, longitude } = req.body;
-
-        const payload = {
-            driverId: req.user._id,
-            coordinates: [latitude, longitude],
-        };
-
-        if (io) {
-            io.emit("location_update", payload);
-        }
-
-        res.json({
-            success: true,
-            message: "Test location emitted",
-            data: payload,
-        });
-    }
-);
-
-// ========================================
-// 🔁 AVAILABILITY
-// ========================================
+// Toggle driver online/offline availability.
 router.patch(
     "/me/availability",
     protect,
-    authorizeRoles("DRIVER"),
+    driverOnly,
     toggleAvailability
 );
 
-// ========================================
-// 📦 ASSIGNED REQUESTS
-// ========================================
+// Get driver's assigned emergency requests.
 router.get(
     "/me/requests",
     protect,
-    authorizeRoles("DRIVER"),
+    driverOnly,
     getAssignedRequests
 );
 
-export default router; 
+export default router;

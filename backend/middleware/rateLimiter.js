@@ -1,21 +1,43 @@
-import rateLimit from "express-rate-limit";
 
-// 🔹 General API limiter
+import { rateLimit } from "express-rate-limit";
+
+// ==========================================
+// GENERAL API RATE LIMITER
+// ==========================================
+
 export const apiLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100,
+    windowMs: 15 * 60 * 1000,
+    limit: 100,
+
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
     message: {
         success: false,
-        message: "Too many requests, please try again later.",
+        message: "Too many requests. Please try again later.",
     },
+
+    statusCode: 429,
 });
 
-// 🔹 Auth limiter (STRICT)
+// ==========================================
+// STRICT AUTHENTICATION RATE LIMITER
+// ==========================================
+
 export const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 10, // stricter for login/register
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
+    // Count failed authentication attempts only.
+    skipSuccessfulRequests: true,
+
     message: {
         success: false,
-        message: "Too many auth attempts, please try again later.",
+        message: "Too many authentication attempts. Please try again later.",
     },
+
+    statusCode: 429,
 });

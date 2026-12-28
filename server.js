@@ -28,59 +28,91 @@ const app = express();
 const httpServer = createServer(app);
 
 // ==============================
-// 🔥 SOCKET.IO SETUP
+// 🔥 SOCKET.IO SETUP (IMPROVED)
 // ==============================
 const io = new Server(httpServer, {
     cors: {
-        origin: process.env.CLIENT_URL,
+        origin: process.env.CLIENT_URL || "*",
         methods: ["GET", "POST", "PATCH", "DELETE"],
     },
 });
 
+// make io globally accessible
 app.set("io", io);
 
 // ==============================
 // 🔌 SOCKET CONNECTION
 // ==============================
 io.on("connection", (socket) => {
-    logger.info(`Socket connected: ${socket.id}`);
+    logger.info(`🔌 Socket connected: ${socket.id}`);
 
-    // 🔥 ROOMS
+    // ==============================
+    // 🧑‍💻 ADMIN ROOM
+    // ==============================
     socket.on("join_admin", () => {
         socket.join("admin");
-        logger.info("Admin joined room");
+        logger.info("👨‍💻 Admin joined");
     });
 
+    // ==============================
+    // 🚑 DRIVER ROOM
+    // ==============================
     socket.on("join_driver", (driverId) => {
         socket.join(`driver:${driverId}`);
-        logger.info(`Driver joined: ${driverId}`);
+        logger.info(`🚑 Driver joined: ${driverId}`);
     });
 
+    // ==============================
+    // 👤 USER ROOM
+    // ==============================
     socket.on("join_user", (userId) => {
         socket.join(`user:${userId}`);
-        logger.info(`User joined: ${userId}`);
+        logger.info(`👤 User joined: ${userId}`);
     });
 
-    // 🚑 STEP 6 — DRIVER LOCATION UPDATE (IMPORTANT)
-    socket.on("driver_location", (data) => {
-        logger.info(`📍 Driver location: ${JSON.stringify(data)}`);
+    // ==============================
+    // 🚑 DRIVER LOCATION UPDATE
+    // ==============================
+    socket.on("driver_location_update", (data) => {
+        const { driverId, coordinates, requestId, userId } = data;
 
-        // Broadcast to all users (or specific user in future)
-        io.emit("location_update", data);
+        logger.info(`📍 Driver ${driverId} location: ${coordinates}`);
+
+        // 🔥 Send to specific user (BEST PRACTICE)
+        if (userId) {
+            io.to(`user:${userId}`).emit("location_update", {
+                driverId,
+                coordinates,
+            });
+        }
+
+        // 🔥 Send to admin dashboard
+        io.to("admin").emit("location_update", {
+            driverId,
+            coordinates,
+        });
+
+        // 🔥 Optional: send to driver's own room
+        io.to(`driver:${driverId}`).emit("location_update", {
+            driverId,
+            coordinates,
+        });
     });
 
+    // ==============================
+    // ❌ DISCONNECT
+    // ==============================
     socket.on("disconnect", () => {
-        logger.info(`Socket disconnected: ${socket.id}`);
+        logger.info(`❌ Socket disconnected: ${socket.id}`);
     });
 });
 
 // ==============================
 // 🧱 MIDDLEWARES
 // ==============================
-
 app.use(cors({
-    origin: process.env.CLIENT_URL,
-    credentials: true
+    origin: process.env.CLIENT_URL || "*",
+    credentials: true,
 }));
 
 app.use(express.json());
@@ -160,6 +192,6 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 httpServer.listen(PORT, () => {
-    logger.info(`Server running on port ${PORT}`);
-    logger.info("Socket.IO ready 🚑");
+    logger.info(`🚀 Server running on port ${PORT}`);
+    logger.info("📡 Socket.IO ready");
 });

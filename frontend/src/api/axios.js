@@ -1,49 +1,69 @@
-import axios from "axios";
 
-// ✅ CREATE AXIOS INSTANCE
-const API = axios.create({
-    baseURL: "http://localhost:5000/api",
-    withCredentials: true, // optional but good practice
+import axios from "axios";
+import { disconnectSocket } from "./socket";
+
+const api = axios.create({
+  baseURL:
+    import.meta.env.VITE_API_URL ||
+    "http://localhost:5000/api",
+
+  headers: {
+    "Content-Type": "application/json",
+  },
+
+  timeout: 15000,
 });
 
-// 🔥 REQUEST INTERCEPTOR (ADD TOKEN)
-API.interceptors.request.use(
-    (req) => {
-        const token = localStorage.getItem("token");
+// ==========================================
+// REQUEST INTERCEPTOR
+// Attach JWT to every API request.
+// ==========================================
 
-        console.log("🔥 AXIOS TOKEN:", token); // DEBUG
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("token");
 
-        if (token) {
-            req.headers.Authorization = `Bearer ${token}`;
-        }
-
-        return req;
-    },
-    (error) => {
-        return Promise.reject(error);
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
     }
+
+    return config;
+  },
+  (error) => Promise.reject(error)
 );
 
-// 🔥 RESPONSE INTERCEPTOR (HANDLE ERRORS)
-API.interceptors.response.use(
-    (response) => {
-        return response;
-    },
-    (error) => {
-        console.error("❌ AXIOS ERROR:", error.response?.data || error.message);
+// ==========================================
+// RESPONSE INTERCEPTOR
+// Handle unauthorized responses.
+// ==========================================
 
-        // 🚨 Auto logout if token invalid
-        if (error.response?.status === 401) {
-            localStorage.removeItem("token");
-            localStorage.removeItem("user");
+api.interceptors.response.use(
+  (response) => response,
 
-            alert("Session expired. Please login again 🔐");
+  (error) => {
+    if (error.response?.status === 401) {
+      const requestUrl = error.config?.url || "";
 
-            window.location.href = "/login";
+      const isAuthRequest =
+        requestUrl.includes("/auth/login") ||
+        requestUrl.includes("/auth/register");
+
+      // Do not destroy an existing session because
+      // a login or registration attempt failed.
+      if (!isAuthRequest) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+
+        disconnectSocket();
+
+        if (window.location.pathname !== "/login") {
+          window.location.href = "/login";
         }
-
-        return Promise.reject(error);
+      }
     }
+
+    return Promise.reject(error);
+  }
 );
 
-export default API;
+export default api;
